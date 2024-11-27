@@ -4,30 +4,31 @@
 
 import pandas as pd
 import matplotlib.pyplot as plt
+from ast import literal_eval
 
 # Sample data: Replace this with your actual data file path
-# data = {
-#     'book': ['Book A', 'Book B', 'Book C', 'Book D', 'Book E'],
-#     'genre': ['Fiction', 'Non-Fiction', 'Fiction', 'Science', 'Non-Fiction'],
-#     'date read': ['2022-01-15', '2022-03-20', '2022-05-10', '2023-02-28', '2023-04-15'],
-#     'rating': [4.5, 3.8, 4.0, 4.2, 3.9]
-# }
+data = {
+    'book': ['Book A', 'Book B', 'Book C', 'Book D', 'Book E'],
+    'genre': ['Fiction', 'Non-Fiction', 'Fiction', 'Science', 'Non-Fiction'],
+    'date read': ['2022, 2023', '2022', '2022', '2023', '2023'],
+    'rating': [4.5, 3.8, 4.0, 4.2, 3.9]
+}
 
 # Create a DataFrame
 # df = pd.DataFrame(data)
-
 df = pd.read_csv('Mis libros.csv')
+df = df[df['#aleido'].notnull()]
 print(df.head())
 
-# Convert 'date read' to datetime
-# df['date read'] = pd.to_datetime(df['date read'])
-
 # Split the 'date read' column into multiple rows
-df = df.assign(date_read=df['#aleido'].str.split(',')).explode('#aleido')
+# df = df.assign(date_read=df['date read'].str.split(',')).explode('date_read')
+
+df['#aleido'] = df['#aleido'].apply(literal_eval) #convert to list type
+df = df.explode('#aleido')
 
 # Convert 'date read' to integer
-df['date_read'] = df['date_read'].astype(int)
-
+df['date_read'] = df['#aleido'].astype(int)
+print(df.head())
 # Extract the year from 'date read'
 df['year'] = df['date_read']
 
@@ -38,8 +39,9 @@ books_per_year = df['year'].value_counts().sort_index()
 average_rating_per_year = df.groupby('year')['rating'].mean()
 
 # Split the 'date read' column into multiple rows
-df = df.assign(genre=df['tags'].str.split(',')).explode('tags')
-
+# df['tags'] = df['tags'].apply(literal_eval) #convert to list type
+# df = df.assign(genre=df['tags'].str.split(',')).explode('tags')
+df['genre'] = df['tags']
 
 # Calculate the number of books read per genre per year
 books_per_genre_year = df.groupby(['year', 'genre']).size().unstack(fill_value=0)
