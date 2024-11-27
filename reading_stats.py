@@ -6,21 +6,24 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # Sample data: Replace this with your actual data file path
-data = {
-    'book': ['Book A', 'Book B', 'Book C', 'Book D', 'Book E'],
-    'genre': ['Fiction', 'Non-Fiction', 'Fiction', 'Science', 'Non-Fiction'],
-    'date read': ['2022-01-15', '2022-03-20', '2022-05-10', '2023-02-28', '2023-04-15'],
-    'rating': [4.5, 3.8, 4.0, 4.2, 3.9]
-}
+# data = {
+#     'book': ['Book A', 'Book B', 'Book C', 'Book D', 'Book E'],
+#     'genre': ['Fiction', 'Non-Fiction', 'Fiction', 'Science', 'Non-Fiction'],
+#     'date read': ['2022-01-15', '2022-03-20', '2022-05-10', '2023-02-28', '2023-04-15'],
+#     'rating': [4.5, 3.8, 4.0, 4.2, 3.9]
+# }
 
 # Create a DataFrame
-df = pd.DataFrame(data)
+# df = pd.DataFrame(data)
+
+df = pd.read_csv('Mis libros.csv')
+print(df.head())
 
 # Convert 'date read' to datetime
-df['date read'] = pd.to_datetime(df['date read'])
+# df['date read'] = pd.to_datetime(df['date read'])
 
 # Extract the year from 'date read'
-df['year'] = df['date read'].dt.year
+df['year'] = df['#aleido'].dt.year
 
 # Calculate the number of books read per year
 books_per_year = df['year'].value_counts().sort_index()
