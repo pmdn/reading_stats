@@ -22,14 +22,24 @@ print(df.head())
 # Convert 'date read' to datetime
 # df['date read'] = pd.to_datetime(df['date read'])
 
+# Split the 'date read' column into multiple rows
+df = df.assign(date_read=df['#aleido'].str.split(',')).explode('#aleido')
+
+# Convert 'date read' to integer
+df['date_read'] = df['date_read'].astype(int)
+
 # Extract the year from 'date read'
-df['year'] = df['#aleido'].dt.year
+df['year'] = df['date_read']
 
 # Calculate the number of books read per year
 books_per_year = df['year'].value_counts().sort_index()
 
 # Calculate the average rating per year
 average_rating_per_year = df.groupby('year')['rating'].mean()
+
+# Split the 'date read' column into multiple rows
+df = df.assign(genre=df['tags'].str.split(',')).explode('tags')
+
 
 # Calculate the number of books read per genre per year
 books_per_genre_year = df.groupby(['year', 'genre']).size().unstack(fill_value=0)
