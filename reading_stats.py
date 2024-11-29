@@ -1,10 +1,9 @@
-# Click Convert books↓Create catalog of books in your calibre library to open the Generate catalog dialog window.
+# Click Convert books; Create catalog of books in your calibre library to open the Generate catalog dialog window
 # Export as .csv
 # More info: https://www.mobileread.com/forums/showthread.php?t=118556
 
 import pandas as pd
 import matplotlib.pyplot as plt
-from ast import literal_eval
 
 # Create a DataFrame
 df = pd.read_csv('Mis libros.csv', skipinitialspace=True)
@@ -138,4 +137,3 @@ axs[2, 1].set_xticklabels(axs[2, 1].get_xticks(), rotation = 45)
 # plt.tight_layout()
 plt.tight_layout(h_pad=3.0)  # Increase the vertical space between plots
 plt.show()
-
