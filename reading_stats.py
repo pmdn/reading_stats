@@ -35,7 +35,7 @@ pages_per_year = df.groupby('date_read')['pages'].sum()
 average_rating_per_year = df.groupby('date_read')['rating'].mean()
 
 # Split the 'genre' column into multiple rows for genre analysis only
-df_genre = df.assign(genre=df['tags'].dropna().str.split(',')).explode('genre')
+df_genre = df.assign(genre=df['#tema'].dropna().str.split(',')).explode('genre')
 df_genre['genre'] = df_genre['genre'].str.strip()
 
 # Calculate the number of books read per genre (limit to top 10 genres)
@@ -54,7 +54,7 @@ total_pages_read = df.drop_duplicates(subset=['book', 'date_read'])['pages'].sum
 most_common_genre = df_genre['genre'].mode()[0]
 
 # Set a consistent color palette
-colors = plt.cm.Pastel1.colors
+colors = plt.cm.Pastel2.colors
 
 # Plotting
 fig, axs = plt.subplots(3, 2, figsize=(15, 15))
@@ -62,8 +62,8 @@ fig, axs = plt.subplots(3, 2, figsize=(15, 15))
 # Plot the number of books and pages read per year (top left)
 ax1 = axs[0, 0]
 ax2 = ax1.twinx()
-ax1.bar(books_per_year.index - 0.2, books_per_year.values, width=0.4, label='Books Read', color=colors[0], alpha=0.7)
-ax2.bar(pages_per_year.index + 0.2, pages_per_year.values, width=0.4, label='Pages Read', color=colors[1], alpha=0.5)
+ax1.bar(books_per_year.index - 0.2, books_per_year.values, width=0.4, label='Books Read', color=colors[0], alpha=0.9)
+ax2.bar(pages_per_year.index + 0.2, pages_per_year.values, width=0.4, label='Pages Read', color=colors[1], alpha=0.9)
 ax1.set_title('Number of Books and Pages Read Per Year')
 ax1.set_xlabel('Year')
 ax1.set_ylabel('Number of Books')
@@ -74,9 +74,9 @@ ax1.grid(axis='y', linestyle='--', alpha=0.7)
 ax1.set_xticks(books_per_year.index)
 # Rotating X-axis labels
 ax1.set_xticklabels(ax1.get_xticks(), rotation = 45)
-fig.text(0.4, 0.8, f'Total Books Read: {total_books_read}\nTotal Pages Read: {total_pages_read}',
-         horizontalalignment='center', verticalalignment='top',
-         fontsize=12, bbox=dict(facecolor='white', alpha=0.5))
+fig.text(0.075, 0.9, f'Total Books Read: {total_books_read}\nTotal Pages Read: {total_pages_read}',
+         horizontalalignment='left', verticalalignment='top',
+         fontsize=10, bbox=dict(facecolor='white', alpha=0.5))
 
 # Plot the average rating per year (middle left)
 axs[1, 0].plot(average_rating_per_year.index, average_rating_per_year.values, marker='o', color=colors[2])
@@ -110,10 +110,10 @@ axs[0, 1].set_ylabel('Genre')
 axs[0, 1].grid(axis='x', linestyle='--', alpha=0.7)
 fig.text(0.97, 0.8, f'Most Common Genre: {most_common_genre}',
          horizontalalignment='right', verticalalignment='top',
-         fontsize=12, bbox=dict(facecolor='white', alpha=0.5))
+         fontsize=10, bbox=dict(facecolor='white', alpha=0.5))
 
 # Plot the histogram of books read by publication date (middle right)
-axs[1, 1].hist(df['publication date'], bins=len(df['publication date'].unique()), color=colors[4])
+axs[1, 1].hist(df['publication date'], bins=len(df['publication date'].unique()), color=colors[5])
 axs[1, 1].set_title('Books Read by Publication Date')
 axs[1, 1].set_xlabel('Publication Date')
 axs[1, 1].set_ylabel('Count')
@@ -124,7 +124,7 @@ axs[1, 1].grid(axis='y', linestyle='--', alpha=0.7)
 pub_vs_read_count = df.groupby(['publication date', 'date_read']).size().unstack(fill_value=0)
 for pub_date in pub_vs_read_count.index:
     axs[2, 1].scatter(pub_vs_read_count.columns.values.astype(int), [pub_date] * len(pub_vs_read_count.columns),
-                      s=pub_vs_read_count.loc[pub_date] * 100, color=colors[1])
+                      s=pub_vs_read_count.loc[pub_date] * 100, color=colors[3])
 
 axs[2, 1].set_title('Publication Date vs Date Read')
 axs[2, 1].set_xlabel('Date Read')
@@ -135,5 +135,5 @@ axs[2, 1].set_xticklabels(axs[2, 1].get_xticks(), rotation = 45)
 
 
 # plt.tight_layout()
-plt.tight_layout(h_pad=3.0)  # Increase the vertical space between plots
+plt.tight_layout(h_pad=3.5)  # Increase the vertical space between plots
 plt.show()
