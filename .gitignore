@@ -1,3 +1,11 @@
+# Input data (personal)
+data/*.csv
 *.csv
-.env
+    
+# Generated files
+output/
 *.png
+*.org    
+
+# Environmente    
+.env

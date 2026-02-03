@@ -1,7 +1,13 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 from datetime import datetime
+from pathlib import Path
 
+
+OUTPUT_DIR = Path("output")
+OUTPUT_DIR.mkdir(exist_ok=True)
+DATA_DIR = Path("data")
+CSV_FILE = DATA_DIR / "mis_libros.csv"
 
 # -----------------------------
 # Data loading & preparation
@@ -17,7 +23,7 @@ def load_data(csv_path: str) -> pd.DataFrame:
     # Normalize column names
     df = df.rename(columns={
         'author_sort': 'author',
-        'title_sort': 'book',
+        'title': 'book',
         '#paginas': 'pages',
         '#tema': 'theme',
         '#aleido': 'read_raw',
@@ -265,19 +271,85 @@ def plot_dashboard(stats: dict):
 
     # Guarda el plot con el nombre que incluye la fecha
     plt.tight_layout(h_pad=2.5)
-    plt.savefig(f"reading_stats_{current_date}.png", dpi=150, bbox_inches="tight")
+    output_file = OUTPUT_DIR / f"reading_stats_{current_date}.png"
+    plt.savefig(output_file, dpi=150, bbox_inches="tight")
     plt.close()
+
+def normalize_genre(genre: str) -> str:
+    return (
+        genre.strip()
+        .replace(' ', '_')
+    )
+
+def generate_org(df: pd.DataFrame, output_path: str):
+    lines = []
+
+    grouped = df.groupby('book')
+
+    for book, g in grouped:
+        row = g.iloc[0]
+
+        # Años de lectura
+        read_years = sorted(g['read_year'].unique())
+        read_years_str = ', '.join(str(y) for y in read_years)
+
+        # Géneros
+        genres = []
+        if pd.notna(row.get('theme')):
+            genres = [
+                normalize_genre(g)
+                for g in row['theme'].split(',')
+            ]
+        genre_str = ', '.join(genres)
+
+        lines.append(f"*** {book}")
+        lines.append(":PROPERTIES:")
+        lines.append(f":Título: {book}")
+        # --- Serie (opcional) ---
+        series = row.get('series')
+        series_index = row.get('series_index')
+        
+        if pd.notna(series) and str(series).strip():
+            lines.append(f":Serie: {series}")
+
+            if pd.notna(series_index):
+                lines.append(f":Núm_Serie: {int(series_index)}")
+
+        lines.append(f":Autor: {row.get('author', '')}")
+        lines.append(
+            f":Año_Publicación: "
+            f"{int(row['publication_year']) if pd.notna(row['publication_year']) else ''}"
+        )
+        lines.append(
+            f":Páginas: "
+            f"{int(row['pages']) if pd.notna(row['pages']) else ''}"
+        )
+        lines.append(f":Categoría: {row.get('category', '')}")
+        lines.append(f":Género: {genre_str}")
+
+        lines.append(
+            f":Puntuación: "
+            f"{int(row['rating']) if pd.notna(row['rating']) else ''}"
+        )
+        lines.append(f":Años_Lectura: {read_years_str}")
+        lines.append(":END:")
+        lines.append("")
+
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
 
 
 # -----------------------------
 # Main
 # -----------------------------
 def main():
-    df = load_data('Mis libros.csv')
+    df = load_data(CSV_FILE)
     df = prepare_read_years(df)
     stats = compute_statistics(df)
     plot_dashboard(stats)
 
+    new_org = OUTPUT_DIR / "lecturas.org"
+    generate_org(df, new_org)
 
 if __name__ == '__main__':
     main()
