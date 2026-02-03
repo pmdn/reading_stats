@@ -1,139 +1,283 @@
-# Click Convert books; Create catalog of books in your calibre library to open the Generate catalog dialog window
-# Export as .csv
-# More info: https://www.mobileread.com/forums/showthread.php?t=118556
-
 import pandas as pd
 import matplotlib.pyplot as plt
+from datetime import datetime
 
-# Create a DataFrame
-df = pd.read_csv('Mis libros.csv', skipinitialspace=True)
-df = df[df['#aleido'].notnull()]
 
-# Rename some columns
-df.rename(columns={'author_sort': 'author', 'title_sort': 'book', '#páginas': 'pages'}, inplace=True)
+# -----------------------------
+# Data loading & preparation
+# -----------------------------
+def load_data(csv_path: str) -> pd.DataFrame:
+    df = pd.read_csv(csv_path, sep=',', skipinitialspace=True)
 
-# Convert 'date read' to datetime
-df['pubdate'] = pd.to_datetime(df['pubdate'], errors = 'coerce')
+    df = normalize_columns(df)
 
-# Extract the year from 'date read'
-df['publication date'] = df['pubdate'].dt.year
-print(df.head())
+    # Filter read books using state
+    df = df[df['#leido'] == True].copy()
 
-# Split the 'date read' column into multiple rows
-df = df.assign(date_read=df['#aleido'].str.split(',')).explode('date_read')
+    # Normalize column names
+    df = df.rename(columns={
+        'author_sort': 'author',
+        'title_sort': 'book',
+        '#paginas': 'pages',
+        '#tema': 'theme',
+        '#aleido': 'read_raw',
+        '#categoria': 'category'
+    })
 
-# Convert 'date read' to integer
-df['date_read'] = df['date_read'].astype(int)
+    # Publication date
+    df['pubdate'] = pd.to_datetime(df['pubdate'], errors='coerce', utc=True)
+    df['publication_year'] = df['pubdate'].dt.year
 
-# Calculate the number of books read per year
-books_per_year = df['date_read'].value_counts().sort_index()
+    return df
 
-# Calculate the total number of pages read per year
-pages_per_year = df.groupby('date_read')['pages'].sum()
+def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+    df.columns = (
+        df.columns
+        .str.lower()
+        .str.strip()
+        .str.replace('í', 'i')
+        .str.replace('á', 'a')
+        .str.replace('é', 'e')
+        .str.replace('ó', 'o')
+        .str.replace('ú', 'u')
+    )
+    return df
 
-# Calculate the average rating per year
-average_rating_per_year = df.groupby('date_read')['rating'].mean()
+def prepare_read_years(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Explode read years (supports re-reads).
+    '#aleido' contains one or more years separated by commas.
+    """
+    df = df.assign(
+        read_year=df['read_raw'].astype(str).str.split(',')
+    ).explode('read_year')
 
-# Split the 'genre' column into multiple rows for genre analysis only
-df_genre = df.assign(genre=df['#tema'].dropna().str.split(',')).explode('genre')
-df_genre['genre'] = df_genre['genre'].str.strip()
+    df['read_year'] = df['read_year'].astype(int)
 
-# Calculate the number of books read per genre (limit to top 10 genres)
-books_per_genre = df_genre['genre'].value_counts().nlargest(10)
+    return df
 
-# Calculate the number of books read per genre per year
-books_per_genre_year = df_genre.groupby(['date_read', 'genre']).size().unstack(fill_value=0)
 
-# Calculate total number of books read (considering multiple readings)
-total_books_read = df.drop_duplicates(subset=['book', 'date_read']).shape[0]
+def explode_themes(df: pd.DataFrame) -> pd.DataFrame:
+    df_theme = df[df['theme'].notna()].copy()
+    df_theme = df_theme.assign(
+        genre=df_theme['theme'].str.split(',')
+    ).explode('genre')
 
-# Calculate total number of pages read (considering multiple readings)
-total_pages_read = df.drop_duplicates(subset=['book', 'date_read'])['pages'].sum()
+    df_theme['genre'] = df_theme['genre'].str.strip()
+    return df_theme
 
-# Find the most common genre
-most_common_genre = df_genre['genre'].mode()[0]
 
-# Set a consistent color palette
-colors = plt.cm.Pastel2.colors
+# -----------------------------
+# Statistics
+# -----------------------------
+def compute_statistics(df: pd.DataFrame):
+    books_per_year = df['read_year'].value_counts().sort_index()
+    pages_per_year = df.groupby('read_year')['pages'].sum()
+    avg_rating_per_year = df.groupby('read_year')['rating'].mean()
 
+    # Remove duplicates for global totals
+    unique_reads = df.drop_duplicates(subset=['book', 'read_year'])
+
+    total_books = unique_reads.shape[0]
+    total_pages = unique_reads['pages'].sum()
+
+    # Genre stats
+    df_genre = explode_themes(df)
+    books_per_genre = df_genre['genre'].value_counts().nlargest(10)
+    most_common_genre = (
+        df_genre['genre'].mode()[0]
+        if not df_genre.empty else None
+    )
+
+    books_per_category = unique_reads['category'].value_counts()
+    
+    return {
+        'books_per_year': books_per_year,
+        'pages_per_year': pages_per_year,
+        'avg_rating_per_year': avg_rating_per_year,
+        'books_per_genre': books_per_genre,
+        'most_common_genre': most_common_genre,
+        'total_books': total_books,
+        'total_pages': total_pages,
+        'df': df,
+        'df_genre': df_genre,
+        'books_per_category': books_per_category
+    }
+
+
+# -----------------------------
 # Plotting
-fig, axs = plt.subplots(3, 2, figsize=(15, 15))
+# -----------------------------
+def plot_dashboard(stats: dict):
+    df = stats['df']
+    colors = plt.cm.Pastel2.colors
 
-# Plot the number of books and pages read per year (top left)
-ax1 = axs[0, 0]
-ax2 = ax1.twinx()
-ax1.bar(books_per_year.index - 0.2, books_per_year.values, width=0.4, label='Books Read', color=colors[0], alpha=0.9)
-ax2.bar(pages_per_year.index + 0.2, pages_per_year.values, width=0.4, label='Pages Read', color=colors[1], alpha=0.9)
-ax1.set_title('Number of Books and Pages Read Per Year')
-ax1.set_xlabel('Year')
-ax1.set_ylabel('Number of Books')
-ax2.set_ylabel('Number of Pages')
-ax1.legend(loc='upper left')
-ax2.legend(loc='upper right')
-ax1.grid(axis='y', linestyle='--', alpha=0.7)
-ax1.set_xticks(books_per_year.index)
-# Rotating X-axis labels
-ax1.set_xticklabels(ax1.get_xticks(), rotation = 45)
-fig.text(0.075, 0.9, f'Total Books Read: {total_books_read}\nTotal Pages Read: {total_pages_read}',
-         horizontalalignment='left', verticalalignment='top',
-         fontsize=10, bbox=dict(facecolor='white', alpha=0.5))
+    fig, axs = plt.subplots(3, 2, figsize=(19, 10))
 
-# Plot the average rating per year (middle left)
-axs[1, 0].plot(average_rating_per_year.index, average_rating_per_year.values, marker='o', color=colors[2])
-axs[1, 0].set_title('Average Rating Per Year')
-axs[1, 0].set_xlabel('Year')
-axs[1, 0].set_ylabel('Average Rating')
-axs[1, 0].grid(axis='y', linestyle='--', alpha=0.7)
-axs[1, 0].set_xticks(average_rating_per_year.index)
-# Rotating X-axis labels
-axs[1, 0].set_xticklabels(axs[1, 0].get_xticks(), rotation = 45)
+    # --- Books & pages per year ---
+    ax1 = axs[0, 0]
+    ax2 = ax1.twinx()
 
-# Plot the rating distribution per year as a bubble chart (bottom left)
-rating_colors = plt.cm.tab20.colors[:6] # Different colors for each rating value
-for rating in range(6): # Ratings are integers between 0 and 5
-    count_per_year_rating = df[df['rating'] == rating]['date_read'].value_counts().sort_index()
-    axs[2, 0].scatter(count_per_year_rating.index, [rating] * len(count_per_year_rating),
-                      s=count_per_year_rating * 100, alpha=0.5, color=rating_colors[rating])
+    ax1.bar(
+        stats['books_per_year'].index - 0.2,
+        stats['books_per_year'].values,
+        width=0.4,
+        label='Books Read',
+        color=colors[0],
+        alpha=0.9
+    )
 
-axs[2, 0].set_title('Rating Distribution Per Year')
-axs[2, 0].set_xlabel('Year')
-axs[2, 0].set_ylabel('Rating')
-axs[2, 0].grid(axis='y', linestyle='--', alpha=0.7)
-axs[2, 0].set_xticks(df['date_read'].unique())
-axs[2, 0].set_xticklabels(axs[2, 0].get_xticks(), rotation = 45)
+    ax2.bar(
+        stats['pages_per_year'].index + 0.2,
+        stats['pages_per_year'].values,
+        width=0.4,
+        label='Pages Read',
+        color=colors[1],
+        alpha=0.9
+    )
 
-# Plot the genres read as a horizontal bar chart (top right)
-axs[0, 1].barh(books_per_genre.index[::-1], books_per_genre.values[::-1], color=colors[:len(books_per_genre)])
-axs[0, 1].set_title('Genres Read')
-axs[0, 1].set_xlabel('Number of Books')
-axs[0, 1].set_ylabel('Genre')
-axs[0, 1].grid(axis='x', linestyle='--', alpha=0.7)
-fig.text(0.97, 0.8, f'Most Common Genre: {most_common_genre}',
-         horizontalalignment='right', verticalalignment='top',
-         fontsize=10, bbox=dict(facecolor='white', alpha=0.5))
+    ax1.set_title('Books and Pages Read per Year')
+    ax1.set_xlabel('Year')
+    ax1.set_ylabel('Books')
+    ax2.set_ylabel('Pages')
 
-# Plot the histogram of books read by publication date (middle right)
-axs[1, 1].hist(df['publication date'], bins=len(df['publication date'].unique()), color=colors[5])
-axs[1, 1].set_title('Books Read by Publication Date')
-axs[1, 1].set_xlabel('Publication Date')
-axs[1, 1].set_ylabel('Count')
-axs[1, 1].grid(axis='y', linestyle='--', alpha=0.7)
-# axs[1, 1].set_xticks(df['publication date'].unique())
+    ax1.legend(loc='upper left')
+    ax2.legend(loc='upper right')
+    ax1.grid(axis='y', linestyle='--', alpha=0.7)
 
-# Plot the scatter plot of publication date vs date read (bottom right)
-pub_vs_read_count = df.groupby(['publication date', 'date_read']).size().unstack(fill_value=0)
-for pub_date in pub_vs_read_count.index:
-    axs[2, 1].scatter(pub_vs_read_count.columns.values.astype(int), [pub_date] * len(pub_vs_read_count.columns),
-                      s=pub_vs_read_count.loc[pub_date] * 100, color=colors[3])
+    #ax1.set_xticks(stats['books_per_year'].index)
+    #ax1.set_xticklabels(ax1.get_xticks(), rotation=45)
 
-axs[2, 1].set_title('Publication Date vs Date Read')
-axs[2, 1].set_xlabel('Date Read')
-axs[2, 1].set_ylabel('Publication Date')
-axs[2, 1].grid(axis='y', linestyle='--', alpha=0.7)
-axs[2, 1].set_xticks(df['date_read'].unique())
-axs[2, 1].set_xticklabels(axs[2, 1].get_xticks(), rotation = 45)
+    fig.text(
+        0.075, 0.85,
+        f"Total Books Read: {stats['total_books']}\n"
+        f"Total Pages Read: {stats['total_pages']}",
+        fontsize=10,
+        bbox=dict(facecolor='white', alpha=0.5)
+    )
+
+    # --- Average rating ---
+    axs[1, 0].plot(
+        stats['avg_rating_per_year'].index,
+        stats['avg_rating_per_year'].values,
+        marker='o',
+        color=colors[2]
+    )
+    axs[1, 0].set_title('Average Rating per Year')
+    axs[1, 0].set_xlabel('Year')
+    axs[1, 0].set_ylabel('Rating')
+    axs[1, 0].grid(axis='y', linestyle='--', alpha=0.7)
+    #axs[1, 0].set_xticks(stats['avg_rating_per_year'].index)
+    #axs[1, 0].set_xticklabels(axs[1, 0].get_xticks(), rotation=45)
+
+    # --- Rating distribution ---
+    rating_colors = plt.cm.tab20.colors[:6]
+    for rating in range(6):
+        counts = df[df['rating'] == rating]['read_year'].value_counts().sort_index()
+        axs[2, 0].scatter(
+            counts.index,
+            [rating] * len(counts),
+            s=counts * 100,
+            alpha=0.5,
+            color=rating_colors[rating]
+        )
+
+    axs[2, 0].set_title('Rating Distribution per Year')
+    axs[2, 0].set_xlabel('Year')
+    axs[2, 0].set_ylabel('Rating')
+    axs[2, 0].grid(axis='y', linestyle='--', alpha=0.7)
+
+    # --- Genres ---
+    genre_colors = plt.cm.Pastel2.colors
+
+    axs[0, 1].barh(
+        stats['books_per_genre'].index[::-1],
+        stats['books_per_genre'].values[::-1],
+        color=genre_colors[:len(stats['books_per_genre'])]
+    )
+
+    axs[0, 1].set_title('Genres Read')
+    axs[0, 1].set_xlabel('Number of Books')
+    axs[0, 1].set_ylabel('Genre')
+    axs[0, 1].grid(axis='x', linestyle='--', alpha=0.7)
+
+    # if stats['most_common_genre']:
+    #     fig.text(
+    #         0.97, 0.8,
+    #         f"Most Common Genre: {stats['most_common_genre']}",
+    #         ha='right',
+    #         fontsize=10,
+    #         bbox=dict(facecolor='white', alpha=0.5)
+    #     )
+    if 'books_per_category' in stats and not stats['books_per_category'].empty:
+        ficcion = stats['books_per_category'].get('Ficción', 0)
+        no_ficcion = stats['books_per_category'].get('No Ficción', 0)
+        fig.text(
+            0.97, 0.8,
+            f"Ficción: {ficcion} libros\nNo Ficción: {no_ficcion} libros",
+            ha='right',
+            fontsize=10,
+            bbox=dict(facecolor='white', alpha=0.5)
+    )
+
+    # --- Publication year histogram ---
+    years = df['publication_year'].dropna().astype(int)
+    bins = sorted(years.unique())
+
+    axs[1, 1].hist(
+        years,
+        bins=len(bins),
+        color=colors[5]
+    )
+
+    axs[1, 1].set_title('Books Read by Publication Year')
+    axs[1, 1].set_xlabel('Publication Year')
+    axs[1, 1].set_ylabel('Count')
+    axs[1, 1].grid(axis='y', linestyle='--', alpha=0.7)
+
+    # --- scatter plot of publication date vs date read ---
+
+    pub_vs_read = (
+    df.groupby(['publication_year', 'read_year'])
+      .size()
+      .reset_index(name='count')
+    )
+
+    axs[2, 1].scatter(
+        pub_vs_read['read_year'],
+        pub_vs_read['publication_year'],
+        s=pub_vs_read['count'] * 100,
+        alpha=0.7,
+        color=colors[3]
+    )
+
+    axs[2, 1].set_title('Publication Year vs Read Year')
+    axs[2, 1].set_xlabel('Read Year')
+    axs[2, 1].set_ylabel('Publication Year')
+    axs[2, 1].grid(axis='y', linestyle='--', alpha=0.7)
+
+    #axs[2, 1].set_xticks(sorted(df['read_year'].unique()))
+    #axs[2, 1].set_xticklabels(axs[2, 1].get_xticks(), rotation=45)
 
 
-# plt.tight_layout()
-plt.tight_layout(h_pad=3.5)  # Increase the vertical space between plots
-plt.show()
+    # Obtén la fecha actual en formato AAAAMMDD
+    current_date = datetime.now().strftime("%Y%m%d")
+
+    # Guarda el plot con el nombre que incluye la fecha
+    plt.tight_layout(h_pad=2.5)
+    plt.savefig(f"reading_stats_{current_date}.png", dpi=150, bbox_inches="tight")
+    plt.close()
+
+
+# -----------------------------
+# Main
+# -----------------------------
+def main():
+    df = load_data('Mis libros.csv')
+    df = prepare_read_years(df)
+    stats = compute_statistics(df)
+    plot_dashboard(stats)
+
+
+if __name__ == '__main__':
+    main()
