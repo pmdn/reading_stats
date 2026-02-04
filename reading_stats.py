@@ -2,6 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from datetime import datetime
 from pathlib import Path
+from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 
 OUTPUT_DIR = Path("output")
@@ -96,6 +97,55 @@ def compute_statistics(df: pd.DataFrame):
     )
 
     books_per_category = unique_reads['category'].value_counts()
+
+    # Pages per book per year
+    pages_per_book_year = (
+        unique_reads
+        .groupby('read_year')['pages']
+        .mean()
+    )
+
+    # Book age at reading
+    df_age = df.copy()
+    df_age['book_age'] = df_age['read_year'] - df_age['publication_year']
+    book_age = df_age['book_age'].dropna()
+
+    avg_book_age_per_year = (
+        df_age.dropna(subset=['book_age'])
+              .groupby('read_year')['book_age']
+              .mean()
+    )
+
+    # Genre vs rating
+    genre_rating = (
+        df_genre.groupby('genre')['rating']
+                .mean()
+                .sort_values(ascending=False)
+    )
+
+    # Genre evolution
+    top_genres = (
+        df_genre['genre']
+        .value_counts()
+        .nlargest(10)
+        .index
+    )
+
+    genre_year = (
+        df_genre[df_genre['genre'].isin(top_genres)]
+        .groupby(['read_year', 'genre'])
+        .size()
+        .unstack(fill_value=0)
+    )
+
+    # Text statistics
+    longest_book = unique_reads.loc[unique_reads['pages'].idxmax()]
+    
+    most_read_author = (
+        unique_reads['author']
+        .value_counts()
+        .idxmax()
+    )
     
     return {
         'books_per_year': books_per_year,
@@ -107,8 +157,23 @@ def compute_statistics(df: pd.DataFrame):
         'total_pages': total_pages,
         'df': df,
         'df_genre': df_genre,
-        'books_per_category': books_per_category
+        'books_per_category': books_per_category,
+        'pages_per_book_year': pages_per_book_year,
+        'book_age': book_age,
+        'avg_book_age_per_year': avg_book_age_per_year,
+        'genre_rating': genre_rating,
+        'genre_year': genre_year,
+        'longest_book': longest_book,
+        'most_read_author': most_read_author
+
     }
+
+def autopct_with_counts(values):
+    def _autopct(pct):
+        total = sum(values)
+        count = int(round(pct * total / 100.0))
+        return f"{count} ({pct:.0f}%)"
+    return _autopct
 
 
 # -----------------------------
@@ -118,7 +183,12 @@ def plot_dashboard(stats: dict):
     df = stats['df']
     colors = plt.cm.Pastel2.colors
 
-    fig, axs = plt.subplots(3, 2, figsize=(19, 10))
+    fig, axs = plt.subplots(
+        5, 2,
+        figsize=(22, 18),
+        constrained_layout=True
+    )
+
 
     # --- Books & pages per year ---
     ax1 = axs[0, 0]
@@ -151,13 +221,15 @@ def plot_dashboard(stats: dict):
     ax2.legend(loc='upper right')
     ax1.grid(axis='y', linestyle='--', alpha=0.7)
 
-    #ax1.set_xticks(stats['books_per_year'].index)
-    #ax1.set_xticklabels(ax1.get_xticks(), rotation=45)
-
     fig.text(
-        0.075, 0.85,
-        f"Total Books Read: {stats['total_books']}\n"
-        f"Total Pages Read: {stats['total_pages']}",
+        0.08, 0.95,
+        f"Total books read: {stats['total_books']}\n"
+        f"Total pages read: {stats['total_pages']}\n"
+        f"Most read author: {stats['most_read_author']}\n"
+        f"Longest book: {stats['longest_book']['book']} "
+        f"({int(stats['longest_book']['pages'])} pages)",
+        ha='left',
+        va='top',
         fontsize=10,
         bbox=dict(facecolor='white', alpha=0.5)
     )
@@ -173,8 +245,6 @@ def plot_dashboard(stats: dict):
     axs[1, 0].set_xlabel('Year')
     axs[1, 0].set_ylabel('Rating')
     axs[1, 0].grid(axis='y', linestyle='--', alpha=0.7)
-    #axs[1, 0].set_xticks(stats['avg_rating_per_year'].index)
-    #axs[1, 0].set_xticklabels(axs[1, 0].get_xticks(), rotation=45)
 
     # --- Rating distribution ---
     rating_colors = plt.cm.tab20.colors[:6]
@@ -193,6 +263,33 @@ def plot_dashboard(stats: dict):
     axs[2, 0].set_ylabel('Rating')
     axs[2, 0].grid(axis='y', linestyle='--', alpha=0.7)
 
+    # --- Pages per book ---
+    axs[3, 0].plot(
+        stats['pages_per_book_year'].index,
+        stats['pages_per_book_year'].values,
+        marker='o',
+        color=colors[0]
+    )
+
+    axs[3, 0].set_title('Average Pages per Book per Year')
+    axs[3, 0].set_xlabel('Read Year')
+    axs[3, 0].set_ylabel('Pages')
+    axs[3, 0].grid(axis='y', linestyle='--', alpha=0.7)
+
+    # --- Rating per genre ---
+    top_genre_rating = stats['genre_rating'].head(10)
+
+    axs[4, 0].barh(
+        top_genre_rating.index[::-1],
+        top_genre_rating.values[::-1],
+        color=plt.cm.Pastel2.colors
+    )
+
+    axs[4, 0].set_title('Average Rating by Genre')
+    axs[4, 0].set_xlabel('Rating')
+    axs[4, 0].grid(axis='x', linestyle='--', alpha=0.7)
+
+
     # --- Genres ---
     genre_colors = plt.cm.Pastel2.colors
 
@@ -207,24 +304,33 @@ def plot_dashboard(stats: dict):
     axs[0, 1].set_ylabel('Genre')
     axs[0, 1].grid(axis='x', linestyle='--', alpha=0.7)
 
-    # if stats['most_common_genre']:
-    #     fig.text(
-    #         0.97, 0.8,
-    #         f"Most Common Genre: {stats['most_common_genre']}",
-    #         ha='right',
-    #         fontsize=10,
-    #         bbox=dict(facecolor='white', alpha=0.5)
-    #     )
-    if 'books_per_category' in stats and not stats['books_per_category'].empty:
-        ficcion = stats['books_per_category'].get('Ficción', 0)
-        no_ficcion = stats['books_per_category'].get('No Ficción', 0)
-        fig.text(
-            0.97, 0.8,
-            f"Ficción: {ficcion} libros\nNo Ficción: {no_ficcion} libros",
-            ha='right',
-            fontsize=10,
-            bbox=dict(facecolor='white', alpha=0.5)
-    )
+    # --- Inset pie chart: Fiction vs Non-Fiction ---
+    category_counts = stats.get('books_per_category', pd.Series())
+    ficcion = category_counts.get('Ficción', 0)
+    no_ficcion = category_counts.get('No Ficción', 0)
+
+    if ficcion + no_ficcion > 0:
+        ax_inset = inset_axes(
+            axs[0, 1],
+            width="55%",      # tamaño relativo
+            height="55%",
+            loc="lower right",
+            borderpad=1.5
+        )
+        
+        values = [ficcion, no_ficcion]
+
+        ax_inset.pie(
+            values,
+            labels=["Ficción", "No ficción"],
+            autopct=autopct_with_counts(values),
+            startangle=90,
+            colors=[colors[0], colors[1]],
+            textprops={'fontsize': 8}
+        )
+
+        ax_inset.axis('equal')
+
 
     # --- Publication year histogram ---
     years = df['publication_year'].dropna().astype(int)
@@ -262,15 +368,39 @@ def plot_dashboard(stats: dict):
     axs[2, 1].set_ylabel('Publication Year')
     axs[2, 1].grid(axis='y', linestyle='--', alpha=0.7)
 
-    #axs[2, 1].set_xticks(sorted(df['read_year'].unique()))
-    #axs[2, 1].set_xticklabels(axs[2, 1].get_xticks(), rotation=45)
+    # --- Book age ---
+    axs[3, 1].hist(
+        stats['book_age'],
+        bins=20,
+        color=colors[1],
+        alpha=0.8
+    )
+
+    axs[3, 1].set_title('Book Age When Read')
+    axs[3, 1].set_xlabel('Years since publication')
+    axs[3, 1].set_ylabel('Count')
+    axs[3, 1].grid(axis='y', linestyle='--', alpha=0.7)
+
+    # --- Genre evolution ---
+    genre_year = stats['genre_year']
+
+    axs[4, 1].stackplot(
+        genre_year.index,
+        genre_year.T,
+        labels=genre_year.columns,
+        alpha=0.4
+    )
+
+    axs[4, 1].set_title('Genre Evolution Over Time')
+    axs[4, 1].set_xlabel('Read Year')
+    axs[4, 1].set_ylabel('Books')
+    axs[4, 1].legend(loc='upper left', fontsize=8)
 
 
     # Obtén la fecha actual en formato AAAAMMDD
     current_date = datetime.now().strftime("%Y%m%d")
 
     # Guarda el plot con el nombre que incluye la fecha
-    plt.tight_layout(h_pad=2.5)
     output_file = OUTPUT_DIR / f"reading_stats_{current_date}.png"
     plt.savefig(output_file, dpi=150, bbox_inches="tight")
     plt.close()
