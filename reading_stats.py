@@ -2,6 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from datetime import datetime
 from pathlib import Path
+from typing import Union
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 
@@ -13,7 +14,7 @@ CSV_FILE = DATA_DIR / "mis_libros.csv"
 # -----------------------------
 # Data loading & preparation
 # -----------------------------
-def load_data(csv_path: str) -> pd.DataFrame:
+def load_data(csv_path: Union[str, Path]) -> pd.DataFrame:
     df = pd.read_csv(csv_path, sep=',', skipinitialspace=True)
 
     df = normalize_columns(df)
@@ -181,7 +182,7 @@ def autopct_with_counts(values):
 # -----------------------------
 def plot_dashboard(stats: dict):
     df = stats['df']
-    colors = plt.cm.Pastel2.colors
+    colors = plt.cm.Pastel2.colors # type: ignore
 
     fig, axs = plt.subplots(
         5, 2,
@@ -247,7 +248,7 @@ def plot_dashboard(stats: dict):
     axs[1, 0].grid(axis='y', linestyle='--', alpha=0.7)
 
     # --- Rating distribution ---
-    rating_colors = plt.cm.tab20.colors[:6]
+    rating_colors = plt.cm.tab20.colors[:6] # type: ignore
     for rating in range(6):
         counts = df[df['rating'] == rating]['read_year'].value_counts().sort_index()
         axs[2, 0].scatter(
@@ -282,7 +283,7 @@ def plot_dashboard(stats: dict):
     axs[4, 0].barh(
         top_genre_rating.index[::-1],
         top_genre_rating.values[::-1],
-        color=plt.cm.Pastel2.colors
+        color=plt.cm.Pastel2.colors # type: ignore
     )
 
     axs[4, 0].set_title('Average Rating by Genre')
@@ -291,7 +292,7 @@ def plot_dashboard(stats: dict):
 
 
     # --- Genres ---
-    genre_colors = plt.cm.Pastel2.colors
+    genre_colors = plt.cm.Pastel2.colors # type: ignore
 
     axs[0, 1].barh(
         stats['books_per_genre'].index[::-1],
@@ -411,7 +412,7 @@ def normalize_genre(genre: str) -> str:
         .replace(' ', '_')
     )
 
-def generate_org(df: pd.DataFrame, output_path: str):
+def generate_org(df: pd.DataFrame, output_path: Union[str, Path]):
     lines = []
 
     grouped = df.groupby('book')
