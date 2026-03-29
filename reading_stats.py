@@ -1,5 +1,6 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from typing import Union
@@ -74,7 +75,15 @@ def explode_themes(df: pd.DataFrame) -> pd.DataFrame:
     df_theme['genre'] = df_theme['genre'].str.strip()
     return df_theme
 
+def normalize_for_sort(text: str) -> str:
+    if not isinstance(text, str):
+        return ""
 
+    # Quitar acentos
+    text = unicodedata.normalize('NFD', text)
+    text = ''.join(c for c in text if unicodedata.category(c) != 'Mn')
+
+    return text.lower()
 # -----------------------------
 # Statistics
 # -----------------------------
@@ -412,11 +421,21 @@ def normalize_genre(genre: str) -> str:
         .replace(' ', '_')
     )
 
+# -----------------------------
+# Org file
+# -----------------------------
+
 def generate_org(df: pd.DataFrame, output_path: Union[str, Path]):
     lines = []
 
-    grouped = df.groupby('book')
+    df_sorted = df.copy()
+    df_sorted = df_sorted.sort_values(
+        by='book',
+        key=lambda col: col.map(normalize_for_sort)
+    )
 
+    grouped = df_sorted.groupby('book', sort=False)
+    
     for book, g in grouped:
         row = g.iloc[0]
 
